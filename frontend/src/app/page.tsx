@@ -6,12 +6,10 @@ import {
   CaptainNote,
   ConfidenceTier,
   GroundEvaluation,
-  HealthStatus,
   PracticeAdviceResponse,
   createGround,
   createNote,
   fetchGrounds,
-  fetchHealth,
   fetchNotes,
   requestPracticeAdvice,
 } from "@/lib/api";
@@ -34,7 +32,6 @@ const DEFAULT_QUESTION =
   "Which ground and 2-hour window is safest for team practice today, considering sensor distance and freshness?";
 
 export default function HomePage() {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [grounds, setGrounds] = useState<GroundEvaluation[]>([]);
   const [notes, setNotes] = useState<CaptainNote[]>([]);
   const [selectedGroundId, setSelectedGroundId] = useState<string>("");
@@ -65,12 +62,10 @@ export default function HomePage() {
   const loadData = useCallback(async () => {
     try {
       setError(null);
-      const [h, gList, nList] = await Promise.all([
-        fetchHealth(),
+      const [gList, nList] = await Promise.all([
         fetchGrounds(staleTrap),
         fetchNotes(),
       ]);
-      setHealth(h);
       setGrounds(gList);
       setNotes(nList);
       if (gList.length > 0 && !selectedGroundId) {
@@ -80,7 +75,7 @@ export default function HomePage() {
       setError(
         err instanceof Error
           ? err.message
-          : "Cannot reach Clear Air Window FastAPI backend."
+          : "Unable to load air-quality data. Make sure the service is running."
       );
     } finally {
       setLoading(false);
@@ -155,11 +150,6 @@ export default function HomePage() {
               <h1 className="text-xl font-semibold tracking-tight">
                 Clear Air Window
               </h1>
-              {health && (
-                <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                  API OK · {health.storage} · {health.llm_provider}
-                </span>
-              )}
             </div>
             <p className="mt-1 text-sm text-slate-500">
               Campus cricket winter smog planner — weighing AQI against station
@@ -175,7 +165,7 @@ export default function HomePage() {
                 onChange={(e) => setStaleTrap(e.target.checked)}
                 className="accent-slate-900"
               />
-              Stale-Sensor Trap Demo
+              Stale Distant Sensor Case
             </label>
             <button
               type="button"
@@ -197,7 +187,7 @@ export default function HomePage() {
 
         {error && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            <p className="font-semibold">Backend Connection Error</p>
+            <p className="font-semibold">Unable to Load Readings</p>
             <p className="mt-1">{error}</p>
           </div>
         )}
@@ -271,7 +261,7 @@ export default function HomePage() {
               type="submit"
               className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 sm:col-span-2"
             >
-              Save Ground to SQLite
+              Save Ground
             </button>
           </form>
         )}
@@ -286,13 +276,14 @@ export default function HomePage() {
                     Ground Comparison (Ranked by Effective Risk)
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Notice how distant or stale stations get widened uncertainty
-                    bands instead of fooling the captain with outdated low AQI.
+                    Ranked by reliability-adjusted air risk so stale or distant
+                    readings do not mask local winter smog.
                   </p>
                 </div>
                 <span className="text-xs text-slate-500">
-                  Source:{" "}
-                  <code>{grounds[0]?.data_source ?? "open_meteo_live"}</code>
+                  {grounds[0]?.data_source === "open_meteo_live"
+                    ? "Live air-quality feed"
+                    : "Regional forecast curve"}
                 </span>
               </div>
 
@@ -450,18 +441,16 @@ export default function HomePage() {
               </section>
             )}
 
-            {/* AWS Strands Multi-Agent Practice Advisor */}
+            {/* Practice Decision Advisor */}
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                 <div className="flex-1">
                   <h3 className="font-semibold text-slate-900">
-                    Strands Multi-Agent Practice Advisor
+                    Practice Decision Advisor
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    <code>CaptainAdvisorAgent</code> coordinates{" "}
-                    <code>StationConfidenceAgent</code> and{" "}
-                    <code>PracticeWindowAgent</code> over deterministic sensor
-                    scores.
+                    Weighs station distance, reading age, and hourly smog trends
+                    to recommend the safest ground and 2-hour window.
                   </p>
                   <input
                     type="text"
@@ -477,7 +466,7 @@ export default function HomePage() {
                   className="shrink-0 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   {adviceLoading
-                    ? "Running Strands Agents..."
+                    ? "Evaluating Grounds..."
                     : "Get Practice Recommendation"}
                 </button>
               </div>
@@ -490,26 +479,15 @@ export default function HomePage() {
 
               {advice && !adviceLoading && (
                 <div className="mt-5 space-y-4 border-t border-slate-200 pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
-                        Recommended Ground &amp; Window
-                      </p>
-                      <p className="text-base font-semibold text-slate-900">
-                        {advice.recommended_ground_name} ·{" "}
-                        {advice.recommended_time_window}
-                      </p>
-                    </div>
-                    <span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                      {advice.provider_used} ({advice.model_id})
-                    </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                      Recommended Ground &amp; Window
+                    </p>
+                    <p className="text-base font-semibold text-slate-900">
+                      {advice.recommended_ground_name} ·{" "}
+                      {advice.recommended_time_window}
+                    </p>
                   </div>
-
-                  {advice.fallback_reason && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                      <strong>Fallback Note:</strong> {advice.fallback_reason}
-                    </div>
-                  )}
 
                   <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900">
                     {advice.headline}
@@ -518,7 +496,7 @@ export default function HomePage() {
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
                       <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
-                        Verified Sensor Reasoning
+                        Station Readings &amp; Confidence
                       </p>
                       <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-800">
                         {advice.verified_reasoning.map((r, i) => (
@@ -549,32 +527,14 @@ export default function HomePage() {
                       ))}
                     </ul>
                   </div>
-
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {advice.execution_trace.map((step, i) => (
-                      <div
-                        key={i}
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
-                      >
-                        <div className="flex justify-between font-semibold text-slate-900">
-                          <span>{step.agent_name}</span>
-                          <span className="font-mono text-slate-500">
-                            {step.duration_ms}ms
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500">{step.role}</p>
-                        <p className="mt-1 text-slate-700">{step.detail}</p>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               )}
             </section>
 
-            {/* Captain Field Notes (SQLite persisted) */}
+            {/* Captain Field Notes */}
             <section className="rounded-xl border border-slate-200 bg-white p-5">
               <h3 className="font-semibold text-slate-900">
-                Captain Visual Haze Observations (Saved in SQLite)
+                Captain Visual Haze Observations
               </h3>
               <form onSubmit={handleAddNote} className="mt-3 flex gap-2">
                 <input
